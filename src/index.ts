@@ -60,7 +60,7 @@ joplin.plugins.register({
 				await llm_summary();
 			},
 		});
-		// 摘要
+		// 摘要-all
 		await joplin.commands.register({
 			name: 'askLLMSummaryAll',
 			label: dictText['summary_all_label'],// 'Summarize selection (or above cursor)',
@@ -216,8 +216,8 @@ joplin.plugins.register({
 		//
 		// 编辑区右键菜单
 		// await joplin.views.menuItems.create(
-		// 	'askLLMStream_MenuItem', // 菜单项 ID
-		// 	'askLLMStream',   // 绑定的命令
+		// 	'askLLMSelected_MenuItem', // 菜单项 ID
+		// 	'askLLMSelected',   // 绑定的命令
 		// 	MenuItemLocation.EditorContextMenu // 添加到编辑器上下文菜单
 		// );
 		// await joplin.views.menuItems.create(

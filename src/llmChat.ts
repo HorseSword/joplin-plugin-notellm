@@ -131,9 +131,30 @@ export async function llm_ask(){
       const dialogs = joplin.views.dialogs;
       const handle_question = await dialogs.create(`${Date.now()}`);
       await dialogs.setHtml(handle_question, `
+        <style>
+        .scrollBox {
+          max-height: 200px;
+          min-height: 100px;
+          overflow-y: auto;
+          border: 1px solid var(--joplin-divider-color, #ccc);
+          border-radius: 4px;
+          padding: 8px;
+          background: var(--joplin-background-color, #fff);
+          white-space: pre-wrap;
+          word-break: break-word;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        </style>
+        <p>Selection:</p>
+        <div class="scrollBox" id="scrollText">${dict_selection.str_selected}</div>
         <p>Your question?</p>
         <form name="question">
           <textarea name="desc" autofocus style="width:95%"></textarea>
+          <div class="checkboxGroup">
+            <label><input type="checkbox" name="cbefore" value="yes" checked> Include content before selection</label>
+            <label><input type="checkbox" name="cafter" value="yes" checked> Include content after selection</label>
+          </div>
         </form>
         `);
       const result_of_question = await dialogs.open(handle_question);
@@ -149,7 +170,7 @@ export async function llm_ask(){
       prompt_messages.push({ role: 'system', content: dictText['prompt_ask_1']});
       //
       // before selection
-      if (dict_selection.str_before.length>0){
+      if (dict_selection.str_before.length>0 && result_of_question.formData.question.cbefore==='yes'){
         prompt_messages.push({role:'user',content:`<text_before_selection>\n\n${dict_selection.str_before}\n\n</text_before_selection>`});
       }
       //
@@ -159,7 +180,7 @@ export async function llm_ask(){
       prompt_messages.push({role:'user',content:`<user_command>\n\n${str_command}\n\n</user_command>`});
       //
       // after selection
-      if (dict_selection.str_after.length>0){
+      if (dict_selection.str_after.length>0 && result_of_question.formData.question.cafter==='yes'){
         prompt_messages.push({role:'user',content:`<text_after_selection>\n\n${dict_selection.str_after}\n\n</text_after_selection>`});
       }
       prompt_messages.push({ role: 'user', 
@@ -200,9 +221,30 @@ export async function llm_rewrite(){
       const dialogs = joplin.views.dialogs;
       const handle_question = await dialogs.create(`${Date.now()}`);
       await dialogs.setHtml(handle_question, `
-        <p>Your command?</p>
+        <style>
+        .scrollBox {
+          max-height: 200px;
+          min-height: 100px;
+          overflow-y: auto;
+          border: 1px solid var(--joplin-divider-color, #ccc);
+          border-radius: 4px;
+          padding: 8px;
+          background: var(--joplin-background-color, #fff);
+          white-space: pre-wrap;
+          word-break: break-word;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        </style>
+        <p>Selection:</p>
+        <div class="scrollBox" id="scrollText">${dict_selection.str_selected}</div>
+        <p>Your command:</p>
         <form name="question">
           <textarea name="desc" autofocus style="width:95%"></textarea>
+          <div class="checkboxGroup">
+            <label><input type="checkbox" name="cbefore" value="yes" checked> Include content before selection</label>
+            <label><input type="checkbox" name="cafter" value="yes" checked> Include content after selection</label>
+          </div>
         </form>
         `);
       const result_of_question = await dialogs.open(handle_question);
@@ -218,14 +260,14 @@ export async function llm_rewrite(){
       //
       let prompt_messages = []
       prompt_messages.push({ role: 'system', content: dictText['prompt_improve_1'] });
-      if (dict_selection.str_before.length>0){
+      if (dict_selection.str_before.length>0 && result_of_question.formData.question.cbefore==='yes'){
         prompt_messages.push({role:'user',content:`<text_before_selection>\n\n${dict_selection.str_before}\n\n</text_before_selection>`});
       }
       prompt_messages.push({ role: 'user', content: `<text_selected>\n\n${dict_selection.str_selected}\n\n</text_selected>`});
       if (user_command.length>0){
         prompt_messages.push({role:'user',content:`<command>\n\n${user_command}\n\n</command>`});
       }
-      if (dict_selection.str_after.length>0){
+      if (dict_selection.str_after.length>0 && result_of_question.formData.question.cafter==='yes'){
         prompt_messages.push({role:'user',content:`<text_after_selection>\n\n${dict_selection.str_after}\n\n</text_after_selection>`});
       }
       prompt_messages.push({ role: 'user', 
@@ -283,13 +325,19 @@ export async function llm_chat() {
     console.info('Streaming complete!');
   }
   catch(error){
-    if (error.message.includes('Failed to fetch')){
-      console.error('Error 307:', error);
-      alert(`Error 307: ${error}. ${dictText['err_cors']}`);
+    if (error instanceof Error){
+      if (error.message.includes('Failed to fetch')){
+        console.error('Error 307:', error);
+        alert(`Error 307: ${error}. ${dictText['err_cors']}`);
+      }
+      else{
+        console.error('Error 295:', error);
+        alert(`Error 295: ${error}`);
+      }
     }
-    else{
-      console.error('Error 295:', error);
-      alert(`Error 295: ${error}`);
+    else {
+      console.error('Error 297:', error);
+      alert(`Error 297: ${error}`);
     }
   }
 }

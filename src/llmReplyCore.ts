@@ -13,6 +13,8 @@ import {
 // 
 /**
  * 滚动条移动到光标位置
+ * 
+ * @param mode: desktop，mobile 
  */
 export async function scroll_to_view (mode:string='none') {
     if (mode === 'desktop'){  					
@@ -45,9 +47,10 @@ function formatNow() {
     const now = new Date();
     return formatDateTime(now);
 }
-
+//
 /**
  * 计算字符串 A 的尾部与字符串 B 的头部的重叠长度
+ * 
  * @param strA 
  * @param strB 
  * @returns 重叠长度 int
@@ -112,25 +115,34 @@ async function checkServerStatus(url:string,
         clearTimeout(timeoutId);
 
         // 判断错误类型
-        if (err.name === 'AbortError') {
-        return {
-            status: 'timeout',
-            message: `连接服务器 ${url} 超时 (超过 ${timeout}ms)。`
-        };
+        if (err instanceof Error) {
+            if (err.name === 'AbortError') {
+            return {
+                status: 'timeout',
+                message: `连接服务器 ${url} 超时 (超过 ${timeout}ms)。`
+            };
+            }
+            
+            // 其他网络错误 (例如 DNS 查找失败, 服务器拒绝连接等)
+            return {
+                status: 'offline',
+                message: `无法连接到服务器 ${url}。错误: ${err.message}`
+            };
         }
-        
-        // 其他网络错误 (例如 DNS 查找失败, 服务器拒绝连接等)
-        return {
-            status: 'offline',
-            message: `无法连接到服务器 ${url}。错误: ${err.message}`
-        };
+        else {
+            console.error("发生未知错误: ", err); // 处理非 Error 对象（如 throw "string"）
+            return {
+                status: 'error',
+                message: `无法连接到服务器 ${url}。错误: ${err}`
+            };
+        }
     }
 }
-
+//
 /**
  * 创建一个延迟函数，让出控制权
  * 
- * 参数是延迟的毫秒数
+ * @param ms: 延迟的毫秒数
  */
 function sleep_ms(ms:number) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -180,8 +192,8 @@ export function splitTextToMessages(raw:string, remove_think:boolean=true) {
 
     const lines = raw.split(/\r?\n/);
     // let remove_think = true;
-    let result = [];
-    let buffer = [];
+    let result:any = [];
+    let buffer:any = [];
     let currentRole = "user";
     let inResponse = false;
     let responder = null;
@@ -253,7 +265,20 @@ export function splitTextToMessages(raw:string, remove_think:boolean=true) {
     //
     return result;
 }
-
+/**
+ * 
+ */
+interface LlmReplyParams {
+    inp_str: any;               // 建议改为具体类型，如 string
+    lst_msg?: any[];            // 可选参数用 ?
+    query_type?: string;
+    is_selection_exists?: boolean;
+    str_before?: string;
+    str_after?: string;
+    lst_tools_input?: any[];
+    round_tool_call?: number;
+    flags?: any;
+}
 /**
  * 流式回复的可调用函数
  * 
@@ -263,18 +288,22 @@ export async function llmReplyStream({
         inp_str, 
         lst_msg = [], 
         query_type='chat',
-        is_selection_exists=true, str_before='', str_after='',
+        is_selection_exists=true, 
+        str_before='', 
+        str_after='',
         lst_tools_input = [],
         round_tool_call = 0,
         flags = null
-    }) {
+    }:LlmReplyParams) {
+    //
+    const ADD_CURRENT_TIME = false; // 用于在对话开始，补充当前的时间
     //
     const locale = await joplin.settings.globalValue('locale');
     let dictText = await get_txt_by_locale();
     //
-    console.log('inp_str = ', inp_str);
-    console.log('lst_msg = ', lst_msg);
-    console.log('lst_tools_input = ', lst_tools_input);
+    console.debug('inp_str = ', inp_str);
+    console.debug('lst_msg = ', lst_msg);
+    console.debug('lst_tools_input = ', lst_tools_input);
     //
     // flags
     let llmSettingFlags = await joplin.settings.values(['llmFlagLlmRunning'])
@@ -569,7 +598,6 @@ export async function llmReplyStream({
     }
     else{
         // 自动补充当前的时间
-        const ADD_CURRENT_TIME = true;
         if (ADD_CURRENT_TIME){
             prompt_messages.push({ role: 'system', content: `<current_time> ${formatNow()} </current_time>`});
         }
@@ -664,7 +692,7 @@ export async function llmReplyStream({
     }
     //
     // 构造请求体
-    let requestBody = {
+    let requestBody:Record<string, any> = {
         model: apiModel, // 模型名称
         messages:prompt_messages,
         stream: true, // 启用流式输出
@@ -722,7 +750,7 @@ export async function llmReplyStream({
                 bgColor: COLOR_FLOAT.NORMAL }]
         });
     }
-    async function on_tool_call_end(tool_name:string) {
+    async function on_tool_call_end(tool_name:any='') {
         await joplin.commands.execute('editor.execCommand', {
             name: 'cm-removeFloatingObject',
             args: ['on_tool_call_start']
@@ -744,11 +772,15 @@ export async function llmReplyStream({
     // 发起 HTTP 请求
     let llm_response:any;
     try{
-        let dict_headers = {
+        let dict_headers:Record<string, string> = {
             'User-Agent': 'NoteLLM',
             // 'X-Client-Name':'NoteLLM', // 这行可能导致 gemini 屏蔽，所以先不要添加
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${apiKey}`, // 设置 API 密钥
+        }
+        // 增加不含 Bearer 的认证兼容能力
+        if (`${apiKey}`.startsWith('Authorization ')){
+            dict_headers['Authorization'] = `${apiKey}`.replace('Authorization ','');
         }
         // 为 claude 特殊处理：
         if (apiUrl.includes('api.anthropic.com')){
@@ -773,14 +805,21 @@ export async function llmReplyStream({
     catch(err){  
         //
         // 网络错误，或者CORS限制。此时得到的response是空对象。
-        if (err.message.includes('Failed to fetch')){
-            console.error('Error 173:', err);
-            alert(`Error 173: ${err}. \n ${dictText['err_cors']}`);
+        if (err instanceof Error){
+            if (err.message.includes('Failed to fetch')){
+                console.error('Error 173:', err);
+                alert(`Error 173: ${err}. \n ${dictText['err_cors']}`);
+            }
+            else{
+                console.error('Error 177:',err);
+                alert(`ERROR 177: ${err} \n llm_response = ${llm_response}.`);
+            } 
         }
         else{
-            console.error('Error 177:',err);
-            alert(`ERROR 177: ${err} \n llm_response = ${llm_response}.`);
+            console.error('Error 179:',err);
+            alert(`ERROR 179: ${err} \n llm_response = ${llm_response}.`);
         }
+        //
         await on_before_return();
         await on_animation_error();
         return;
@@ -1003,6 +1042,12 @@ export async function llmReplyStream({
             //
             // 切换笔记后退出
             let current_note = await joplin.workspace.selectedNote();
+            //
+            // 让出控制权，用于激活外部流程
+            sleep_ms(0);
+            //
+            console.info('[1010]',current_note.id)
+            console.info('[1011]',START_NOTE.id)
             if (current_note.id != START_NOTE.id){
                 alert('ERROR: ' + dictText['err_note_changed'])
                 await on_animation_error();
@@ -1248,7 +1293,7 @@ export async function llmReplyStream({
             console.log('[1206] lst_tool_call_quests = ', lst_tool_call_quests);
             //
             // 调用工具，通过 post 请求
-            let lst_tool_result = []
+            let lst_tool_result:any = []
             let lst_tool_result_message = []  // 
             let tool_name_cache = '';
             for (const tool_call_one of lst_tool_call_quests) {
@@ -1493,7 +1538,7 @@ export async function changeLLM(llm_no=0) {
     //
     await joplin.settings.setValue('llmSelect', int_target_llm);
     //
-    const dict_llm = await get_llm_options();
+    const dict_llm:Record<string, any> = await get_llm_options();
     const apiModel = dict_llm['model'];
     //
     await add_short_floating(
@@ -1516,7 +1561,7 @@ export async function check_llm_status(show_ok=true){
     //
     try {
         // 使用统一的参数读取函数
-        const dict_llm = await get_llm_options();
+        const dict_llm:Record<string, any> = await get_llm_options();
 
         // 提取各个参数
         apiModel = dict_llm['model'];
@@ -1604,10 +1649,18 @@ async function testListModels(baseURL:string, apiKey:string) {
         }
     } 
     catch (error) {
-        return {
-            available: false,
-            error: error.message
-        };
+        if (error instanceof Error){
+            return {
+                available: false,
+                error: error.message
+            };
+        }
+        else {
+            return {
+                available: false,
+                error: String(error)
+            }
+        }
     }
 };
 
@@ -1643,10 +1696,18 @@ async function testChatCompletion(baseURL:string, apiKey:string, model:string) {
         }
     } 
     catch (error) {
-        return {
-            available: false,
-            error: error.message
-        };
+        if (error instanceof Error){
+            return {
+                available: false,
+                error: error.message
+            };
+        }
+        else {
+            return {
+                available: false,
+                error: String(error)
+            }
+        }
     }
 }
 
